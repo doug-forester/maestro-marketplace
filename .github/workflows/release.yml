@@ -1,0 +1,214 @@
+# The maestro-marketplace release workflow (extensions/003 FR-603, T-244; decisions 212, 214 to 219). It publishes the
+# marketplace: one GitHub release holding index.json, its keyless Sigstore bundle index.sigstore.json and one archive
+# per item version, the index listing each version's content hash and tagged archive URL.
+#
+# - It runs only on workflow_dispatch or a push to main, never on a tag, and creates the release tag itself, so the
+#   certificate's subject is exactly https://github.com/<org>/maestro-marketplace/.github/workflows/release.yml@refs/heads/main,
+#   the identity each Maestro release ships (ADR-005: matched exactly, a tag-triggered run never matches).
+# - preflight stops the run unless the repository has its ruleset (reviewed pushes to main, protected tags) and its
+#   marketplace-release environment (decisions 216, 218).
+# - build runs the library kit's index and library-check on every library, packs one archive per item version from
+#   git's objects with their modes, and computes the index's serial with next-serial.ts: the highest serial across
+#   every release's index verified against this workflow's identity, plus one (decision 219). latest is never read.
+# - sign runs in the marketplace-release environment, so each signed publish waits for Doug's approval, and signs the
+#   index keylessly in this job, on this workflow's own OIDC identity.
+# - attest calls the reusable attestation workflow (SLSA Build L3) for the index and each archive.
+# - publish runs gh attestation verify on the index and each archive, then creates the release and its tag.
+# - A change of signer (T-238, docs/release-rollback.md): identities.json at the root lists the identities past releases
+#   are verified against (old and new), so the serial and the versions carry over; revoked.json lists the old identity,
+#   and the
+#   index the new identity signs here carries it as a signed `revoked` entry; `latest` is never moved back, a new
+#   release is published at serial + 1.
+# Every action is pinned by commit.
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # The @maestro/sdk release whose library kit indexes and checks the libraries, pinned exactly: its version and its npm
+  # integrity (`npm view @maestro/sdk@<version> dist.integrity`). Set both when this template is copied (T-244); the
+  # build stops while either is empty, a range or a tag, so the content the index is signed over is never made by a
+  # release nobody chose.
+  MAESTRO_SDK_VERSION: ''
+  MAESTRO_SDK_INTEGRITY: ''
+  ISSUER: https://token.actions.githubusercontent.com
+  # This run's own workflow identity; identities.json lists every identity past releases may be signed by (T-238).
+  SUBJECT: https://github.com/${{ github.workflow_ref }}
+
+jobs:
+  preflight:
+    name: The ruleset and the marketplace-release environment are in place
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Stop without the ruleset or the environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # One active ruleset must protect the default branch and one the tags (the target each names).
+          targets=$(gh api "repos/$REPOSITORY/rulesets" --jq '[.[] | select(.enforcement == "active") | .target] | unique | join(" ")')
+          case " $targets " in *" branch "*) ;; *) echo "::error::no active ruleset protects the default branch"; exit 1 ;; esac
+          case " $targets " in *" tag "*) ;; *) echo "::error::no active ruleset protects the tags"; exit 1 ;; esac
+          # Reading the environment's protection rules needs no more than contents: read on a public repository; an
+          # answer without them (a private repository, a narrower token) stops the run rather than passing it.
+          gh api "repos/$REPOSITORY/environments/marketplace-release" --jq '.protection_rules[] | select(.type == "required_reviewers")' | grep -q . \
+            || { echo "::error::the marketplace-release environment has no required reviewer"; exit 1; }
+
+  build:
+    name: Index, check and pack every library
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      serial: ${{ steps.serial.outputs.serial }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: The pinned library kit, its integrity checked
+        run: |
+          set -euo pipefail
+          [[ "$MAESTRO_SDK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::MAESTRO_SDK_VERSION is not an exact version"; exit 1; }
+          [[ "$MAESTRO_SDK_INTEGRITY" =~ ^sha512-[A-Za-z0-9+/]+=*$ ]] || { echo "::error::MAESTRO_SDK_INTEGRITY is not set"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/sdk"
+          npm pack "@maestro/sdk@${MAESTRO_SDK_VERSION}" --pack-destination "$RUNNER_TEMP/sdk" --ignore-scripts >/dev/null
+          tarball=$(ls "$RUNNER_TEMP"/sdk/*.tgz)
+          actual="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
+          [ "$actual" = "$MAESTRO_SDK_INTEGRITY" ] || { echo "::error::@maestro/sdk@$MAESTRO_SDK_VERSION is not the integrity pinned"; exit 1; }
+          npm install --prefix "$RUNNER_TEMP/kit" --no-save --ignore-scripts "$tarball"
+      - name: library index and library-check on every library
+        run: |
+          set -euo pipefail
+          kit="$RUNNER_TEMP/kit/node_modules/.bin/maestro-library"
+          for lib in libraries/*/; do
+            "$kit" index --dir "$lib"
+            "$kit" check --dir "$lib"
+          done
+          # Nothing the kit wrote may differ from what is committed, a new file included.
+          [ -z "$(git status --porcelain)" ] || { git status --porcelain; echo "::error::an index or hashes sidecar is not current, or a file is not committed"; exit 1; }
+      - name: The serial, from every release's verified index (next-serial.ts)
+        id: serial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p releases
+          # Every release must be read: one that cannot be downloaded stops the run (a serial counted without it could be
+          # lower than one already published, and its versions would not be carried forward).
+          gh release list --limit 1000 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/tags"
+          while IFS= read -r tag; do
+            [[ "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "::error::release tag '$tag' is not one this workflow makes"; exit 1; }
+            mkdir -p "releases/$tag"
+            gh release download "$tag" --dir "releases/$tag" --pattern index.json --pattern index.sigstore.json
+          done < "$RUNNER_TEMP/tags"
+          serial=$(node scripts/next-serial.ts releases)
+          echo "serial=$serial" >> "$GITHUB_OUTPUT"
+      - name: One archive per item version, from git's objects with their modes, and the index
+        env:
+          SERIAL: ${{ steps.serial.outputs.serial }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/archives
+          node scripts/pack-marketplace.ts --serial "$SERIAL" --tag "r$SERIAL" --repository "$REPOSITORY" --out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: out
+
+  sign:
+    name: Sign the index (waits for Doug's approval)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: marketplace-release
+    permissions:
+      contents: read
+      id-token: write # the OIDC token cosign signs the index with, in this job: the subject stays release.yml's
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: unsigned
+          path: out
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign index.json keylessly
+        run: |
+          set -euo pipefail
+          cosign sign-blob --yes --new-bundle-format --bundle out/index.sigstore.json out/index.json
+          cosign verify-blob --bundle out/index.sigstore.json --certificate-identity "$SUBJECT" --certificate-oidc-issuer "$ISSUER" out/index.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: out
+
+  attest:
+    name: Attest the index and each archive (SLSA Build L3)
+    needs: sign
+    uses: ./.github/workflows/attest.yml
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    with:
+      artifact-name: release
+      subject-path: |
+        index.json
+        archives/*.tgz
+
+  publish:
+    name: Verify the attestations, then publish the release
+    needs: [build, attest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the release and its tag, created here
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release
+          path: out
+      - name: gh attestation verify, then gh release create
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SERIAL: ${{ needs.build.outputs.serial }}
+        run: |
+          set -euo pipefail
+          gh attestation verify out/index.json --repo "$REPOSITORY" --signer-workflow "$REPOSITORY/.github/workflows/attest.yml"
+          for archive in out/archives/*.tgz; do
+            gh attestation verify "$archive" --repo "$REPOSITORY" --signer-workflow "$REPOSITORY/.github/workflows/attest.yml"
+          done
+          gh release create "r$SERIAL" --repo "$REPOSITORY" --target "$GITHUB_SHA" --title "Marketplace serial $SERIAL" \
+            --notes "Index serial $SERIAL." out/index.json out/index.sigstore.json out/archives/*.tgz
+      # T-218: the published release resolves from latest in GitHub's two hops; a third hop or another host fails the run.
+      - name: The download chain of latest is two hops, github.com then release-assets.githubusercontent.com
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/$REPOSITORY/releases/latest/download/index.json"
+          hosts=$(curl --silent --show-error --head --location --max-redirs 3 --write-out '%{num_redirects} %{url_effective}\n' --output /dev/null "$url")
+          redirects=${hosts%% *}
+          final=${hosts#* }
+          [ "$redirects" -eq 2 ] || { echo "::error::$url took $redirects redirects, not 2"; exit 1; }
+          case "$final" in https://release-assets.githubusercontent.com/*) ;; *) echo "::error::$url ended on $final"; exit 1 ;; esac

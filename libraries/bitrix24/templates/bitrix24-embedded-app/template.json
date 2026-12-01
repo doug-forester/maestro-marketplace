@@ -1,0 +1,18 @@
+{
+  "name": "bitrix24-embedded-app",
+  "version": "1.0.0",
+  "description": "3.x bx24's embedded scaffold as a code Template: an app inside the Bitrix24 interface (a placement), on Nuxt 4 with the Bitrix24 JS SDK.",
+  "type": "code",
+  "parameters": [
+    {
+      "name": "app_name",
+      "default": "bitrix24-embedded-app",
+      "description": "The app's name, in package.json, the manifest and the README"
+    },
+    {
+      "name": "timestamp",
+      "default": "2026-01-01T00:00:00.000Z",
+      "description": "When the app was scaffolded, in its comments"
+    }
+  ]
+}

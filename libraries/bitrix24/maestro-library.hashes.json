@@ -1,0 +1,26 @@
+{
+  "schema": "1.0.0",
+  "index": "sha256:a7cf2db01dae4eb5d3fb2e7d9be067c37c6ea7743384ef01fdbab140f5931717",
+  "items": {
+    "configuration/governance/governance-deployment-bitrix24-app": {
+      "version": "1.0.0",
+      "contentHash": "sha256:d6123306896a98d4afdac72e7026dadc054b2e9f5a37b47f464ce01b979cc13e"
+    },
+    "template/bitrix24-embedded-app": {
+      "version": "1.0.0",
+      "contentHash": "sha256:bcd90bc612c1084cedecf5b7b55e00095cea1b1aa07548772d96ae1166ffeb45"
+    },
+    "template/bitrix24-marketplace-app": {
+      "version": "1.0.0",
+      "contentHash": "sha256:272b3f0d393ca42070b4c40b17b1894545feb64d627f5f6a884b14c9f52f2567"
+    },
+    "template/bitrix24-webhook-app": {
+      "version": "1.0.0",
+      "contentHash": "sha256:36558b49b8f688a849bbb1cea0ead4475599499caa9fcd8cd22991738a1f5e66"
+    },
+    "template/c4-bitrix24-context": {
+      "version": "1.0.0",
+      "contentHash": "sha256:f05cbfa4551fb3f1443a4b9c3360eae985fc066794d132c249488192347a619e"
+    }
+  }
+}

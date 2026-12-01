@@ -1,0 +1,25 @@
+{
+  "name": "bitrix24-marketplace-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "bitrix24-marketplace-app — Bitrix24 marketplace app, scaffolded 2026-01-01T00:00:00.000Z",
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "typecheck": "nuxt typecheck"
+  },
+  "dependencies": {
+    "@bitrix24/b24jssdk-nuxt": "^0.1.0",
+    "nuxt": "^4.0.0",
+    "vue": "^3.5.0",
+    "vue-router": "^4.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0"
+  }
+}

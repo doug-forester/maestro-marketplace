@@ -1,0 +1,19 @@
+{
+  "_comment": "Bitrix24 marketplace manifest. Required for marketplace submission: NAME, DESCRIPTION, VERSION, SCOPE, INDEX, INSTALL, plus pricing fields. Set PUBLIC: true once approved. Run /bx24:scope-audit before submission.",
+  "NAME": "bitrix24-marketplace-app",
+  "DESCRIPTION": "bitrix24-marketplace-app — Bitrix24 marketplace app",
+  "VERSION": "0.1.0",
+  "TYPE": "marketplace",
+  "SCOPE": "",
+  "INDEX": "/",
+  "INSTALL": "/install",
+  "PUBLIC": false,
+
+  "_pricing_comment": "Marketplace pricing — uncomment + populate before submission. PERIOD options: 'P1M' (monthly), 'P1Y' (yearly), or 'P0Y' (one-time). PRICE in your portal's currency.",
+  "PRICE": null,
+  "PERIOD": null,
+  "TRIAL_DAYS": 14,
+
+  "_oauth_comment": "OAuth2 settings. The CLIENT_ID is issued by Bitrix24 when you register the app for marketplace; CLIENT_SECRET goes in your deploy env (NUXT_BITRIX24_OAUTH_CLIENT_SECRET), not this file.",
+  "AUTH_REDIRECT_URI": "/api/oauth/callback"
+}

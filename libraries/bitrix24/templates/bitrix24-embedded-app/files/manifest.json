@@ -1,0 +1,11 @@
+{
+  "_comment": "Bitrix24 app manifest. Update INDEX/INSTALL with your deployed URLs and add OAuth scopes to SCOPE before publishing. Run /bx24:scope-audit to verify SCOPE matches the methods your code calls.",
+  "NAME": "bitrix24-embedded-app",
+  "DESCRIPTION": "bitrix24-embedded-app — Bitrix24 embedded app",
+  "VERSION": "0.1.0",
+  "TYPE": "embedded",
+  "SCOPE": "",
+  "INDEX": "/",
+  "INSTALL": "/install",
+  "PUBLIC": false
+}

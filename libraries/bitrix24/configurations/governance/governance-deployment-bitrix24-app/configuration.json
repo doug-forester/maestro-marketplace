@@ -1,0 +1,6 @@
+{
+  "name": "governance-deployment-bitrix24-app",
+  "version": "1.0.0",
+  "description": "3.x bx24's governance preset: the deployment governance of an app that runs inside Bitrix24.",
+  "type": "governance"
+}

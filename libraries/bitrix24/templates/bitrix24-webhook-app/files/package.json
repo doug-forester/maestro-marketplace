@@ -1,0 +1,21 @@
+{
+  "name": "bitrix24-webhook-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "bitrix24-webhook-app — Bitrix24 webhook handler, scaffolded 2026-01-01T00:00:00.000Z",
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "typecheck": "nuxt typecheck"
+  },
+  "dependencies": {
+    "nuxt": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0"
+  }
+}

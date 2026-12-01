@@ -1,0 +1,71 @@
+# Feature 005 (T-038): the reusable attestation workflow (NFR-006, ADR-012 of the rebuild): GitHub artifact
+# attestations at SLSA Build L3 for every artifact the release passes in. Build L3 needs the signing to happen in a
+# reusable workflow the calling build cannot alter; `id-token: write` and `attestations: write` exist only here.
+# local-core/002 (T-108, NFR-161): `subject-path` takes several globs, one per line or comma, each inside the artifact,
+# so the release attests the npm tarballs, `host-packs.sha256` itself and `maestro.mcpb`, each file a subject of its
+# own; a glob that matches nothing is skipped (the host packs are not built before local-core/002), but not every one.
+# @feature 005-engineering-system  @requirement NFR-006, NFR-161 (local-core/002)  @task T-038, T-108 (local-core/002)
+name: attest
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: The workflow artifact holding the files to attest (as the build uploaded it).
+        type: string
+        required: true
+      subject-path:
+        description: Globs of the files to attest, inside the artifact, one per line or comma; each file is a subject.
+        type: string
+        required: true
+      subject-checksums:
+        description: A `sha256  name` file inside the artifact whose entries are attested too (the host packs' digests).
+        type: string
+        required: false
+        default: ''
+
+permissions: {}
+
+jobs:
+  attest:
+    name: Attest the release artifacts (SLSA Build L3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: artifacts
+      - name: The files the globs match, inside the artifact
+        id: subjects
+        shell: bash
+        env:
+          GLOBS: ${{ inputs.subject-path }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob globstar
+          paths=()
+          while IFS= read -r glob; do
+            glob="${glob#"${glob%%[![:space:]]*}"}"
+            glob="${glob%"${glob##*[![:space:]]}"}"
+            [ -n "$glob" ] || continue
+            matched=(artifacts/$glob)
+            [ "${#matched[@]}" -gt 0 ] || { echo "No file matches $glob: skipped."; continue; }
+            paths+=("${matched[@]}")
+          done < <(tr ',' '\n' <<<"$GLOBS")
+          [ "${#paths[@]}" -gt 0 ] || { echo "::error::no file matches $GLOBS"; exit 1; }
+          printf '%s\n' "${paths[@]}"
+          { echo 'paths<<EOF_SUBJECTS'; printf '%s\n' "${paths[@]}"; echo 'EOF_SUBJECTS'; } >> "$GITHUB_OUTPUT"
+      - name: Attest the files
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.subjects.outputs.paths }}
+      - name: Attest the checksummed subjects
+        if: inputs.subject-checksums != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: artifacts/${{ inputs.subject-checksums }}

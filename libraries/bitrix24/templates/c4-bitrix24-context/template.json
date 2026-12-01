@@ -1,0 +1,6 @@
+{
+  "name": "c4-bitrix24-context",
+  "version": "1.0.0",
+  "description": "3.x bx24's C4 Bitrix24 context diagram, standing in for Maestro's epic Context diagram template.",
+  "type": "document"
+}

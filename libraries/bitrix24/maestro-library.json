@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "name": "bitrix24",
+  "description": "Bitrix24 apps: 3.x bx24's three Nuxt app scaffolds, its C4 context diagram and its deployment governance.",
+  "index": [
+    {
+      "kind": "configuration",
+      "name": "governance-deployment-bitrix24-app",
+      "path": "configurations/governance/governance-deployment-bitrix24-app",
+      "version": "1.0.0",
+      "description": "3.x bx24's governance preset: the deployment governance of an app that runs inside Bitrix24.",
+      "type": "governance"
+    },
+    {
+      "kind": "template",
+      "name": "bitrix24-embedded-app",
+      "path": "templates/bitrix24-embedded-app",
+      "version": "1.0.0",
+      "description": "3.x bx24's embedded scaffold as a code Template: an app inside the Bitrix24 interface (a placement), on Nuxt 4 with the Bitrix24 JS SDK.",
+      "type": "code"
+    },
+    {
+      "kind": "template",
+      "name": "bitrix24-marketplace-app",
+      "path": "templates/bitrix24-marketplace-app",
+      "version": "1.0.0",
+      "description": "3.x bx24's marketplace scaffold as a code Template: an app for the Bitrix24 Marketplace, with OAuth install and its handler, on Nuxt 4.",
+      "type": "code"
+    },
+    {
+      "kind": "template",
+      "name": "bitrix24-webhook-app",
+      "path": "templates/bitrix24-webhook-app",
+      "version": "1.0.0",
+      "description": "3.x bx24's webhook scaffold as a code Template: a server-side integration through an incoming webhook, on Nuxt 4.",
+      "type": "code"
+    },
+    {
+      "kind": "template",
+      "name": "c4-bitrix24-context",
+      "path": "templates/c4-bitrix24-context",
+      "version": "1.0.0",
+      "description": "3.x bx24's C4 Bitrix24 context diagram, standing in for Maestro's epic Context diagram template.",
+      "type": "document"
+    }
+  ]
+}

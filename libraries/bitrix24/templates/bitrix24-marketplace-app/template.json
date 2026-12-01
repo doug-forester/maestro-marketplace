@@ -1,0 +1,18 @@
+{
+  "name": "bitrix24-marketplace-app",
+  "version": "1.0.0",
+  "description": "3.x bx24's marketplace scaffold as a code Template: an app for the Bitrix24 Marketplace, with OAuth install and its handler, on Nuxt 4.",
+  "type": "code",
+  "parameters": [
+    {
+      "name": "app_name",
+      "default": "bitrix24-marketplace-app",
+      "description": "The app's name, in package.json, the manifest and the README"
+    },
+    {
+      "name": "timestamp",
+      "default": "2026-01-01T00:00:00.000Z",
+      "description": "When the app was scaffolded, in its comments"
+    }
+  ]
+}
